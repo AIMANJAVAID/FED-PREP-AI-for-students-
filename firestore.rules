@@ -1,0 +1,360 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 160 && !id.matches('.*(/|\\.\\.).*');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalBoundedString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isRecentTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'userId', 'studentId', 'name', 'classLevel', 'educationLevel',
+        'stream', 'board', 'academicSession', 'curriculumTrack',
+        'selectedSubjectIds', 'preferredLanguage', 'onboardingCompleted',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      isBoundedString(data.studentId, 1, 80) &&
+      isBoundedString(data.name, 2, 120) &&
+      data.classLevel is int && data.classLevel >= 9 && data.classLevel <= 12 &&
+      isBoundedString(data.educationLevel, 1, 60) &&
+      isBoundedString(data.stream, 1, 60) &&
+      data.board == 'FBISE' &&
+      isBoundedString(data.academicSession, 4, 40) &&
+      isBoundedString(data.curriculumTrack, 1, 80) &&
+      data.selectedSubjectIds is list && data.selectedSubjectIds.size() <= 20 &&
+      isBoundedString(data.preferredLanguage, 1, 80) &&
+      data.onboardingCompleted is bool;
+    }
+
+    function isValidResearchSession(data) {
+      return data.keys().hasAll([
+        'userId', 'researchSessionId', 'studentId', 'classLevel', 'board',
+        'academicSession', 'curriculumName', 'curriculumVersion',
+        'officialSourceUrl', 'sourcePublicationDate', 'applicableExamYear',
+        'verificationDate', 'subjectId', 'subjectName', 'chapterId',
+        'chapterName', 'topicId', 'topicName', 'topicOverview',
+        'verificationStatus', 'verificationSummary', 'bookmarkedSectionsCsv',
+        'fromUpload', 'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      isValidId(data.researchSessionId) &&
+      isBoundedString(data.studentId, 1, 80) &&
+      data.classLevel is int && data.classLevel >= 9 && data.classLevel <= 12 &&
+      isBoundedString(data.board, 1, 40) &&
+      isBoundedString(data.academicSession, 4, 40) &&
+      isBoundedString(data.curriculumName, 1, 220) &&
+      isBoundedString(data.curriculumVersion, 1, 140) &&
+      isBoundedString(data.officialSourceUrl, 0, 500) &&
+      isBoundedString(data.sourcePublicationDate, 0, 80) &&
+      isBoundedString(data.applicableExamYear, 0, 40) &&
+      isBoundedString(data.verificationDate, 0, 80) &&
+      isBoundedString(data.subjectId, 1, 60) &&
+      isBoundedString(data.subjectName, 1, 120) &&
+      isBoundedString(data.chapterId, 1, 60) &&
+      isBoundedString(data.chapterName, 1, 220) &&
+      isBoundedString(data.topicId, 1, 80) &&
+      isBoundedString(data.topicName, 1, 260) &&
+      isBoundedString(data.topicOverview, 0, 12000) &&
+      isOptionalBoundedString(data, 'importantDefinitionsJson', 35000) &&
+      isOptionalBoundedString(data, 'keyConceptsJson', 35000) &&
+      isOptionalBoundedString(data, 'importantPointsJson', 25000) &&
+      isOptionalBoundedString(data, 'formulasAndEquationsJson', 25000) &&
+      isOptionalBoundedString(data, 'diagramsAndVisualsJson', 25000) &&
+      isOptionalBoundedString(data, 'processesAndMechanismsJson', 25000) &&
+      isOptionalBoundedString(data, 'differencesAndComparisonsJson', 25000) &&
+      isOptionalBoundedString(data, 'importantFactsJson', 25000) &&
+      isOptionalBoundedString(data, 'commonMisconceptionsJson', 25000) &&
+      isOptionalBoundedString(data, 'examRelevantPointsJson', 25000) &&
+      isOptionalBoundedString(data, 'learningOutcomesJson', 25000) &&
+      isOptionalBoundedString(data, 'sourceReferencesJson', 25000) &&
+      isOptionalBoundedString(data, 'searchQueriesJson', 10000) &&
+      isOptionalBoundedString(data, 'searchEntryPointHtml', 35000) &&
+      data.verificationStatus in ['VERIFIED', 'PARTIAL', 'OUTSIDE_SYLLABUS', 'UNVERIFIED', 'FAILED'] &&
+      isBoundedString(data.verificationSummary, 0, 2000) &&
+      isBoundedString(data.bookmarkedSectionsCsv, 0, 500) &&
+      data.fromUpload is bool &&
+      data.clientCreatedAt is int && data.clientUpdatedAt is int;
+    }
+
+    function isValidQuiz(data) {
+      return data.keys().hasAll([
+        'userId', 'quizId', 'studentId', 'researchSessionId', 'classLevel',
+        'board', 'academicSession', 'curriculumVersion', 'subjectId',
+        'subjectName', 'chapterId', 'chapterName', 'topicId', 'topicName',
+        'title', 'difficulty', 'quizMode', 'practiceScope', 'questionCount',
+        'timeLimitMinutes', 'completionStatus', 'attemptCount',
+        'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      isValidId(data.quizId) &&
+      isBoundedString(data.studentId, 1, 80) &&
+      isValidId(data.researchSessionId) &&
+      data.classLevel is int && data.classLevel >= 9 && data.classLevel <= 12 &&
+      isBoundedString(data.board, 1, 40) &&
+      isBoundedString(data.academicSession, 4, 40) &&
+      isBoundedString(data.curriculumVersion, 0, 140) &&
+      isBoundedString(data.subjectId, 1, 60) &&
+      isBoundedString(data.subjectName, 1, 120) &&
+      isBoundedString(data.chapterId, 1, 60) &&
+      isBoundedString(data.chapterName, 1, 220) &&
+      isBoundedString(data.topicId, 1, 80) &&
+      isBoundedString(data.topicName, 1, 260) &&
+      isBoundedString(data.title, 1, 280) &&
+      isBoundedString(data.difficulty, 1, 40) &&
+      isBoundedString(data.quizMode, 1, 60) &&
+      isBoundedString(data.practiceScope, 1, 60) &&
+      data.questionCount is int && data.questionCount >= 1 && data.questionCount <= 50 &&
+      data.timeLimitMinutes is int && data.timeLimitMinutes >= 0 && data.timeLimitMinutes <= 180 &&
+      data.completionStatus in ['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED'] &&
+      data.attemptCount is int && data.attemptCount >= 0 &&
+      data.clientCreatedAt is int && data.clientUpdatedAt is int;
+    }
+
+    function isValidMcqQuestion(data) {
+      return data.keys().hasAll([
+        'userId', 'questionId', 'quizId', 'researchSessionId', 'orderIndex',
+        'subjectName', 'chapterName', 'topicName', 'questionType', 'statement',
+        'optionA', 'optionB', 'optionC', 'optionD', 'correctOptionIndex',
+        'explanation', 'difficulty', 'cognitiveSkill', 'sourceClassification',
+        'sourceReference', 'conceptTag', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      isValidId(data.questionId) &&
+      isValidId(data.quizId) &&
+      isValidId(data.researchSessionId) &&
+      data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 49 &&
+      isBoundedString(data.subjectName, 1, 120) &&
+      isBoundedString(data.chapterName, 1, 220) &&
+      isBoundedString(data.topicName, 1, 260) &&
+      isBoundedString(data.questionType, 1, 80) &&
+      isBoundedString(data.statement, 1, 4000) &&
+      isBoundedString(data.optionA, 0, 1000) &&
+      isBoundedString(data.optionB, 0, 1000) &&
+      isBoundedString(data.optionC, 0, 1000) &&
+      isBoundedString(data.optionD, 0, 1000) &&
+      data.correctOptionIndex is int && data.correctOptionIndex >= 0 && data.correctOptionIndex <= 3 &&
+      isBoundedString(data.explanation, 0, 4000) &&
+      isBoundedString(data.difficulty, 1, 40) &&
+      isBoundedString(data.cognitiveSkill, 1, 60) &&
+      isBoundedString(data.sourceClassification, 1, 80) &&
+      isBoundedString(data.sourceReference, 0, 500) &&
+      isBoundedString(data.conceptTag, 0, 160);
+    }
+
+    function isValidQuizAttempt(data) {
+      return data.keys().hasAll([
+        'userId', 'attemptId', 'quizId', 'studentId', 'researchSessionId',
+        'classLevel', 'academicSession', 'curriculumVersion', 'subjectId',
+        'subjectName', 'chapterId', 'chapterName', 'topicId', 'topicName',
+        'quizMode', 'difficulty', 'status', 'currentQuestionIndex',
+        'totalQuestions', 'correctCount', 'incorrectCount', 'skippedCount',
+        'accuracyPercent', 'durationSeconds', 'remainingSeconds',
+        'hasRecordedTiming', 'startedAtMillis', 'aiFeedbackStatus',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      isValidId(data.attemptId) &&
+      isValidId(data.quizId) &&
+      isBoundedString(data.studentId, 1, 80) &&
+      isValidId(data.researchSessionId) &&
+      data.classLevel is int && data.classLevel >= 9 && data.classLevel <= 12 &&
+      isBoundedString(data.academicSession, 4, 40) &&
+      isBoundedString(data.curriculumVersion, 0, 140) &&
+      isBoundedString(data.subjectId, 1, 60) &&
+      isBoundedString(data.subjectName, 1, 120) &&
+      isBoundedString(data.chapterId, 1, 60) &&
+      isBoundedString(data.chapterName, 1, 220) &&
+      isBoundedString(data.topicId, 1, 80) &&
+      isBoundedString(data.topicName, 1, 260) &&
+      isBoundedString(data.quizMode, 1, 60) &&
+      isBoundedString(data.difficulty, 1, 40) &&
+      data.status in ['IN_PROGRESS', 'COMPLETED'] &&
+      data.currentQuestionIndex is int && data.currentQuestionIndex >= 0 &&
+      data.totalQuestions is int && data.totalQuestions >= 0 && data.totalQuestions <= 50 &&
+      data.correctCount is int && data.correctCount >= 0 &&
+      data.incorrectCount is int && data.incorrectCount >= 0 &&
+      data.skippedCount is int && data.skippedCount >= 0 &&
+      (data.accuracyPercent is int || data.accuracyPercent is float) &&
+      data.accuracyPercent >= 0 && data.accuracyPercent <= 100 &&
+      data.durationSeconds is int && data.durationSeconds >= 0 &&
+      data.remainingSeconds is int && data.remainingSeconds >= 0 &&
+      data.hasRecordedTiming is bool &&
+      data.startedAtMillis is int && data.startedAtMillis >= 0 &&
+      (!('submittedAtMillis' in data) || data.submittedAtMillis == null || (data.submittedAtMillis is int && data.submittedAtMillis >= 0)) &&
+      isOptionalBoundedString(data, 'aiFeedbackJson', 35000) &&
+      data.aiFeedbackStatus in ['NONE', 'LOADING', 'SUCCESS', 'ERROR'] &&
+      isOptionalBoundedString(data, 'aiFeedbackError', 2000);
+    }
+
+    function isValidQuestionResponse(data) {
+      return data.keys().hasAll([
+        'userId', 'responseId', 'attemptId', 'questionId',
+        'markedForReview', 'timeSpentSeconds', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      isValidId(data.responseId) &&
+      isValidId(data.attemptId) &&
+      isValidId(data.questionId) &&
+      (!('selectedOptionIndex' in data) || data.selectedOptionIndex == null || (data.selectedOptionIndex is int && data.selectedOptionIndex >= 0 && data.selectedOptionIndex <= 3)) &&
+      data.markedForReview is bool &&
+      data.timeSpentSeconds is int && data.timeSpentSeconds >= 0 &&
+      (!('correctSnapshot' in data) || data.correctSnapshot == null || data.correctSnapshot is bool);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == userId &&
+        isRecentTimestamp(incoming().createdAt) &&
+        isRecentTimestamp(incoming().updatedAt);
+      allow update: if isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isRecentTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'studentId', 'name', 'classLevel', 'educationLevel',
+          'stream', 'board', 'academicSession', 'curriculumTrack',
+          'selectedSubjectIds', 'preferredLanguage', 'onboardingCompleted',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /research_sessions/{sessionId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(sessionId) &&
+          isValidResearchSession(incoming()) &&
+          incoming().userId == userId &&
+          incoming().researchSessionId == sessionId &&
+          isRecentTimestamp(incoming().createdAt) &&
+          isRecentTimestamp(incoming().updatedAt);
+        allow update: if isOwner(userId) &&
+          isValidResearchSession(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().researchSessionId == existing().researchSessionId &&
+          incoming().createdAt == existing().createdAt &&
+          isRecentTimestamp(incoming().updatedAt);
+        allow delete: if isOwner(userId);
+      }
+
+      match /quizzes/{quizId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(quizId) &&
+          isValidQuiz(incoming()) &&
+          incoming().userId == userId &&
+          incoming().quizId == quizId &&
+          isRecentTimestamp(incoming().createdAt) &&
+          isRecentTimestamp(incoming().updatedAt);
+        allow update: if isOwner(userId) &&
+          isValidQuiz(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().quizId == existing().quizId &&
+          incoming().classLevel == existing().classLevel &&
+          incoming().academicSession == existing().academicSession &&
+          incoming().curriculumVersion == existing().curriculumVersion &&
+          incoming().createdAt == existing().createdAt &&
+          isRecentTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'completionStatus', 'attemptCount', 'updatedAt', 'clientUpdatedAt'
+          ]);
+        allow delete: if isOwner(userId);
+
+        match /questions/{questionId} {
+          allow get, list: if isOwner(userId);
+          allow create: if isOwner(userId) &&
+            isValidId(questionId) &&
+            isValidMcqQuestion(incoming()) &&
+            incoming().userId == userId &&
+            incoming().quizId == quizId &&
+            incoming().questionId == questionId &&
+            isRecentTimestamp(incoming().createdAt) &&
+            isRecentTimestamp(incoming().updatedAt);
+          allow update: if false;
+          allow delete: if isOwner(userId);
+        }
+      }
+
+      match /attempts/{attemptId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(attemptId) &&
+          isValidQuizAttempt(incoming()) &&
+          incoming().userId == userId &&
+          incoming().attemptId == attemptId &&
+          isRecentTimestamp(incoming().createdAt) &&
+          isRecentTimestamp(incoming().updatedAt);
+        allow update: if isOwner(userId) &&
+          isValidQuizAttempt(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().attemptId == existing().attemptId &&
+          incoming().quizId == existing().quizId &&
+          incoming().classLevel == existing().classLevel &&
+          incoming().academicSession == existing().academicSession &&
+          incoming().curriculumVersion == existing().curriculumVersion &&
+          incoming().createdAt == existing().createdAt &&
+          isRecentTimestamp(incoming().updatedAt);
+        allow delete: if isOwner(userId);
+
+        match /responses/{responseId} {
+          allow get, list: if isOwner(userId);
+          allow create: if isOwner(userId) &&
+            isValidId(responseId) &&
+            isValidQuestionResponse(incoming()) &&
+            incoming().userId == userId &&
+            incoming().attemptId == attemptId &&
+            incoming().responseId == responseId &&
+            isRecentTimestamp(incoming().createdAt) &&
+            isRecentTimestamp(incoming().updatedAt);
+          allow update: if isOwner(userId) &&
+            isValidQuestionResponse(incoming()) &&
+            incoming().userId == existing().userId &&
+            incoming().attemptId == existing().attemptId &&
+            incoming().questionId == existing().questionId &&
+            incoming().createdAt == existing().createdAt &&
+            isRecentTimestamp(incoming().updatedAt);
+          allow delete: if isOwner(userId);
+        }
+      }
+    }
+  }
+}

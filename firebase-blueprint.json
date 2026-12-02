@@ -1,0 +1,147 @@
+{
+  "databaseId": "ai-studio-android-fedprepa-a8b8857d-5e6f-4549-bfc4-7cd24e6d53e1",
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "collections": [
+    {
+      "path": "/users/{userId}",
+      "description": "Authenticated student academic profile and subject preferences scoped strictly to the signed-in Google user.",
+      "fields": {
+        "userId": { "type": "string", "required": true },
+        "studentId": { "type": "string", "required": true },
+        "name": { "type": "string", "required": true, "maxLength": 120 },
+        "classLevel": { "type": "int", "required": true, "min": 9, "max": 12 },
+        "educationLevel": { "type": "string", "required": true },
+        "stream": { "type": "string", "required": true },
+        "board": { "type": "string", "required": true, "enum": ["FBISE"] },
+        "academicSession": { "type": "string", "required": true },
+        "curriculumTrack": { "type": "string", "required": true },
+        "selectedSubjectIds": { "type": "list", "required": true },
+        "preferredLanguage": { "type": "string", "required": true },
+        "onboardingCompleted": { "type": "bool", "required": true },
+        "createdAt": { "type": "timestamp", "required": true },
+        "updatedAt": { "type": "timestamp", "required": true }
+      }
+    },
+    {
+      "path": "/users/{userId}/research_sessions/{sessionId}",
+      "description": "Verified FBISE topic research sessions with official curriculum version metadata.",
+      "fields": {
+        "userId": { "type": "string", "required": true },
+        "researchSessionId": { "type": "string", "required": true },
+        "studentId": { "type": "string", "required": true },
+        "classLevel": { "type": "int", "required": true, "min": 9, "max": 12 },
+        "board": { "type": "string", "required": true },
+        "academicSession": { "type": "string", "required": true },
+        "curriculumName": { "type": "string", "required": true },
+        "curriculumVersion": { "type": "string", "required": true },
+        "officialSourceUrl": { "type": "string", "required": true },
+        "sourcePublicationDate": { "type": "string", "required": true },
+        "applicableExamYear": { "type": "string", "required": true },
+        "verificationDate": { "type": "string", "required": true },
+        "subjectId": { "type": "string", "required": true },
+        "subjectName": { "type": "string", "required": true },
+        "chapterId": { "type": "string", "required": true },
+        "chapterName": { "type": "string", "required": true },
+        "topicId": { "type": "string", "required": true },
+        "topicName": { "type": "string", "required": true },
+        "topicOverview": { "type": "string", "required": true },
+        "verificationStatus": { "type": "string", "required": true, "enum": ["VERIFIED", "PARTIAL", "OUTSIDE_SYLLABUS", "UNVERIFIED", "FAILED"] },
+        "verificationSummary": { "type": "string", "required": true },
+        "bookmarkedSectionsCsv": { "type": "string", "required": true },
+        "fromUpload": { "type": "bool", "required": true },
+        "clientCreatedAt": { "type": "int", "required": true },
+        "clientUpdatedAt": { "type": "int", "required": true },
+        "createdAt": { "type": "timestamp", "required": true },
+        "updatedAt": { "type": "timestamp", "required": true }
+      }
+    },
+    {
+      "path": "/users/{userId}/quizzes/{quizId}",
+      "description": "Generated FBISE MCQ quizzes linked to a research session and preserving historical class/session.",
+      "fields": {
+        "userId": { "type": "string", "required": true },
+        "quizId": { "type": "string", "required": true },
+        "studentId": { "type": "string", "required": true },
+        "researchSessionId": { "type": "string", "required": true },
+        "classLevel": { "type": "int", "required": true, "min": 9, "max": 12 },
+        "board": { "type": "string", "required": true },
+        "academicSession": { "type": "string", "required": true },
+        "curriculumVersion": { "type": "string", "required": true },
+        "subjectId": { "type": "string", "required": true },
+        "subjectName": { "type": "string", "required": true },
+        "chapterId": { "type": "string", "required": true },
+        "chapterName": { "type": "string", "required": true },
+        "topicId": { "type": "string", "required": true },
+        "topicName": { "type": "string", "required": true },
+        "title": { "type": "string", "required": true },
+        "difficulty": { "type": "string", "required": true },
+        "quizMode": { "type": "string", "required": true },
+        "practiceScope": { "type": "string", "required": true },
+        "questionCount": { "type": "int", "required": true, "min": 1, "max": 50 },
+        "timeLimitMinutes": { "type": "int", "required": true, "min": 0, "max": 180 },
+        "completionStatus": { "type": "string", "required": true, "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"] },
+        "attemptCount": { "type": "int", "required": true, "min": 0 },
+        "clientCreatedAt": { "type": "int", "required": true },
+        "clientUpdatedAt": { "type": "int", "required": true },
+        "createdAt": { "type": "timestamp", "required": true },
+        "updatedAt": { "type": "timestamp", "required": true }
+      }
+    },
+    {
+      "path": "/users/{userId}/quizzes/{quizId}/questions/{questionId}",
+      "description": "Individual MCQ questions belonging to a quiz.",
+      "fields": {
+        "userId": { "type": "string", "required": true },
+        "questionId": { "type": "string", "required": true },
+        "quizId": { "type": "string", "required": true },
+        "researchSessionId": { "type": "string", "required": true },
+        "orderIndex": { "type": "int", "required": true, "min": 0, "max": 49 },
+        "statement": { "type": "string", "required": true },
+        "optionA": { "type": "string", "required": true },
+        "optionB": { "type": "string", "required": true },
+        "optionC": { "type": "string", "required": true },
+        "optionD": { "type": "string", "required": true },
+        "correctOptionIndex": { "type": "int", "required": true, "min": 0, "max": 3 },
+        "createdAt": { "type": "timestamp", "required": true },
+        "updatedAt": { "type": "timestamp", "required": true }
+      }
+    },
+    {
+      "path": "/users/{userId}/attempts/{attemptId}",
+      "description": "Quiz attempt records preserving original classLevel, academicSession, and curriculumVersion.",
+      "fields": {
+        "userId": { "type": "string", "required": true },
+        "attemptId": { "type": "string", "required": true },
+        "quizId": { "type": "string", "required": true },
+        "studentId": { "type": "string", "required": true },
+        "researchSessionId": { "type": "string", "required": true },
+        "classLevel": { "type": "int", "required": true, "min": 9, "max": 12 },
+        "academicSession": { "type": "string", "required": true },
+        "curriculumVersion": { "type": "string", "required": true },
+        "status": { "type": "string", "required": true, "enum": ["IN_PROGRESS", "COMPLETED"] },
+        "totalQuestions": { "type": "int", "required": true, "min": 0, "max": 50 },
+        "accuracyPercent": { "type": "float", "required": true, "min": 0, "max": 100 },
+        "createdAt": { "type": "timestamp", "required": true },
+        "updatedAt": { "type": "timestamp", "required": true }
+      }
+    },
+    {
+      "path": "/users/{userId}/attempts/{attemptId}/responses/{responseId}",
+      "description": "Per-question student responses for an attempt.",
+      "fields": {
+        "userId": { "type": "string", "required": true },
+        "responseId": { "type": "string", "required": true },
+        "attemptId": { "type": "string", "required": true },
+        "questionId": { "type": "string", "required": true },
+        "selectedOptionIndex": { "type": "int", "required": false },
+        "markedForReview": { "type": "bool", "required": true },
+        "timeSpentSeconds": { "type": "int", "required": true },
+        "correctSnapshot": { "type": "bool", "required": false },
+        "createdAt": { "type": "timestamp", "required": true },
+        "updatedAt": { "type": "timestamp", "required": true }
+      }
+    }
+  ]
+}

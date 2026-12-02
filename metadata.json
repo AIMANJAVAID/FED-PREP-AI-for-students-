@@ -1,0 +1,6 @@
+{
+  "name": "FedPrep AI",
+  "description": "AI-powered FBISE Matric and Intermediate exam preparation app with verified topic research, syllabus-aligned MCQ practice, and performance analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
