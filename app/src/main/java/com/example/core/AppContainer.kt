@@ -1,6 +1,7 @@
 package com.example.core
 
 import android.content.Context
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.R
@@ -20,6 +21,7 @@ class AppContainer(context: Context) {
     val preferencesStore: AcademicPreferencesStore by lazy { AcademicPreferencesStore(appContext) }
     val aiService: GeminiStudyService by lazy { GeminiStudyService() }
     val firebaseAuth: FirebaseAuth by lazy { Firebase.auth }
+    val credentialManager: CredentialManager by lazy { CredentialManager.create(appContext) }
     val firestore: FirebaseFirestore by lazy {
         FirebaseFirestore.getInstance(appContext.getString(R.string.firestore_database_id))
     }
@@ -32,7 +34,8 @@ class AppContainer(context: Context) {
             prefs = preferencesStore,
             aiService = aiService,
             syncRepository = syncRepository,
-            auth = firebaseAuth
+            auth = firebaseAuth,
+            credentialManager = credentialManager
         )
     }
 }

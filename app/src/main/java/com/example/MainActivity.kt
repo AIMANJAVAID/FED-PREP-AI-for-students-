@@ -4,8 +4,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.AppContainer
@@ -31,13 +35,23 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themePreference by appContainer.repository.themePreference
                 .collectAsStateWithLifecycle(initialValue = ThemePreference.DARK)
-            val currentUser by authStateFlow(appContainer.firebaseAuth)
+            val observedUser by authStateFlow(appContainer.firebaseAuth)
                 .collectAsStateWithLifecycle(initialValue = appContainer.firebaseAuth.currentUser)
+            var authenticatedUser by remember { mutableStateOf(appContainer.firebaseAuth.currentUser) }
+
+            LaunchedEffect(observedUser) {
+                authenticatedUser = observedUser
+            }
 
             FedPrepTheme(themePreference = themePreference) {
-                val user = currentUser
+                val user = authenticatedUser
                 if (user == null) {
-                    AuthScreen(auth = appContainer.firebaseAuth)
+                    AuthScreen(
+                        auth = appContainer.firebaseAuth,
+                        onAuthSuccess = { verifiedUser ->
+                            authenticatedUser = verifiedUser
+                        }
+                    )
                 } else {
                     key(user.uid) {
                         val mainViewModel: MainViewModel = viewModel(

@@ -2,6 +2,8 @@ package com.example.data.repository
 
 import android.graphics.Bitmap
 import android.util.Log
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
 import androidx.room.withTransaction
 import com.example.data.ai.AiPersonalizedFeedback
 import com.example.data.ai.GeminiStudyService
@@ -26,6 +28,7 @@ import com.example.domain.QuizScoringEngine
 import com.example.ui.theme.ThemePreference
 import com.google.firebase.auth.FirebaseAuth
 import com.squareup.moshi.Types
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -45,7 +48,8 @@ class StudyRepository(
     private val prefs: AcademicPreferencesStore,
     val aiService: GeminiStudyService,
     private val syncRepository: FirestoreSyncRepository? = null,
-    private val auth: FirebaseAuth? = null
+    private val auth: FirebaseAuth? = null,
+    private val credentialManager: CredentialManager? = null
 ) {
     private val profileDao = db.studentProfileDao()
     private val researchDao = db.researchSessionDao()
@@ -97,9 +101,17 @@ class StudyRepository(
         val cleanedSubjects = selectedSubjectIds.filter { it in validIds }
             .ifEmpty { validSubjects.map { it.id } }
 
-        val existing = profileDao.getProfileOnce()
-        val uid = currentUid()
+        val firebaseUser = auth?.currentUser
+        val uid = firebaseUser?.uid.orEmpty()
+        var existing = profileDao.getProfileOnce()
+        if (existing != null && existing.firebaseUid.isNotBlank() && uid.isNotBlank() && existing.firebaseUid != uid) {
+            clearLocalTables()
+            existing = null
+        }
+
         val now = System.currentTimeMillis()
+        val email = firebaseUser?.email?.trim().orEmpty().ifBlank { existing?.email.orEmpty() }
+        val photoUrl = firebaseUser?.photoUrl?.toString()?.trim().orEmpty().ifBlank { existing?.photoUrl.orEmpty() }
         val profile = StudentProfileEntity(
             studentId = existing?.studentId ?: "stu_${UUID.randomUUID().toString().take(8)}",
             name = trimmedName,
@@ -112,6 +124,8 @@ class StudyRepository(
             createdAt = existing?.createdAt ?: now,
             updatedAt = now,
             firebaseUid = uid.ifBlank { existing?.firebaseUid.orEmpty() },
+            email = email,
+            photoUrl = photoUrl,
             curriculumTrack = curriculumTrack.name,
             selectedSubjectIdsCsv = cleanedSubjects.joinToString(","),
             onboardingCompleted = true
@@ -169,8 +183,16 @@ class StudyRepository(
         }
 
         if (bundle.profile != null) {
+            val firebaseUser = auth?.currentUser
+            val authEmail = firebaseUser?.email?.trim().orEmpty()
+            val authPhoto = firebaseUser?.photoUrl?.toString()?.trim().orEmpty()
+            val mergedProfile = bundle.profile.copy(
+                email = authEmail.ifBlank { bundle.profile.email },
+                photoUrl = authPhoto.ifBlank { bundle.profile.photoUrl }
+            )
+
             db.withTransaction {
-                profileDao.upsertProfile(bundle.profile)
+                profileDao.upsertProfile(mergedProfile)
                 if (bundle.researchSessions.isNotEmpty()) {
                     researchDao.upsertSessions(bundle.researchSessions)
                 }
@@ -187,11 +209,16 @@ class StudyRepository(
                     attemptDao.upsertResponses(bundle.responses)
                 }
             }
-            prefs.setOnboardingStatus(uid, bundle.profile.onboardingCompleted)
+            prefs.setOnboardingStatus(uid, mergedProfile.onboardingCompleted)
 
-            val stream = runCatching { AcademicStream.valueOf(bundle.profile.stream) }
-                .getOrDefault(FbiseCurriculum.streamsForClass(bundle.profile.classLevel).first())
-            val firstSubj = FbiseCurriculum.subjectsFor(bundle.profile.classLevel, stream).firstOrNull()
+            if (mergedProfile.email != bundle.profile.email || mergedProfile.photoUrl != bundle.profile.photoUrl) {
+                sync.syncProfile(uid, mergedProfile)
+                    .onFailure { Log.w(TAG, "Profile identity refresh sync failed: ${it.localizedMessage}") }
+            }
+
+            val stream = runCatching { AcademicStream.valueOf(mergedProfile.stream) }
+                .getOrDefault(FbiseCurriculum.streamsForClass(mergedProfile.classLevel).first())
+            val firstSubj = FbiseCurriculum.subjectsFor(mergedProfile.classLevel, stream).firstOrNull()
             val firstCh = firstSubj?.chapters?.firstOrNull()
             val firstTop = firstCh?.topics?.firstOrNull()
             if (firstSubj != null && firstCh != null && firstTop != null) {
@@ -208,7 +235,13 @@ class StudyRepository(
         // Backfill legacy pre-auth local profile to Firestore if present
         val localAfterCheck = profileDao.getProfileOnce()
         if (localAfterCheck != null && localAfterCheck.firebaseUid.isBlank()) {
-            val migrated = localAfterCheck.copy(firebaseUid = uid, onboardingCompleted = true)
+            val firebaseUser = auth?.currentUser
+            val migrated = localAfterCheck.copy(
+                firebaseUid = uid,
+                email = firebaseUser?.email?.trim().orEmpty().ifBlank { localAfterCheck.email },
+                photoUrl = firebaseUser?.photoUrl?.toString()?.trim().orEmpty().ifBlank { localAfterCheck.photoUrl },
+                onboardingCompleted = true
+            )
             profileDao.upsertProfile(migrated)
             prefs.setOnboardingStatus(uid, true)
             sync.syncProfile(uid, migrated)
@@ -220,6 +253,13 @@ class StudyRepository(
 
     suspend fun signOutCleanup() {
         withContext(NonCancellable) {
+            try {
+                credentialManager?.clearCredentialState(ClearCredentialStateRequest())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to clear Credential Manager state: ${e.message}")
+            }
             clearLocalTables()
             prefs.clearSessionStateOnSignOut()
             auth?.signOut()

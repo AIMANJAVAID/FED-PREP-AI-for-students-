@@ -1,5 +1,10 @@
 package com.example
 
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialInterruptedException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.data.curriculum.AcademicStream
 import com.example.data.curriculum.EducationLevel
 import com.example.data.curriculum.FbiseCurriculum
@@ -7,13 +12,18 @@ import com.example.data.local.McqQuestionEntity
 import com.example.data.local.QuestionResponseEntity
 import com.example.data.local.QuizAttemptEntity
 import com.example.data.local.StudentProfileEntity
+import com.example.data.remote.FirestoreUserProfile
+import com.example.data.remote.toFirestoreMap
 import com.example.domain.CurriculumResolver
 import com.example.domain.CurriculumTrack
 import com.example.domain.PerformanceAnalyticsEngine
 import com.example.domain.QuizScoringEngine
+import com.example.ui.screens.auth.AuthFailureKind
+import com.example.ui.screens.auth.GoogleAuthErrorMapper
 import com.example.ui.screens.main.MainAppState
 import com.example.ui.screens.main.OnboardingSubmissionState
 import com.example.ui.screens.onboarding.OnboardingValidator
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -416,5 +426,62 @@ class FedPrepDomainUnitTest {
         assertTrue(CurriculumResolver.isOfficialFbiseUrl("https://www.fbise.edu.pk/syllabus.php"))
         assertTrue(CurriculumResolver.isOfficialFbiseUrl("https://ncc.gov.pk/curriculum"))
         assertFalse(CurriculumResolver.isOfficialFbiseUrl("https://example-notes-blog.com/physics"))
+    }
+
+    @Test
+    fun googleAuthErrorMapper_validatesWebClientIdAndMapsExceptionsCleanly() {
+        assertTrue(GoogleAuthErrorMapper.isWebClientIdValid("12345-abcde.apps.googleusercontent.com"))
+        assertFalse(GoogleAuthErrorMapper.isWebClientIdValid(""))
+        assertFalse(GoogleAuthErrorMapper.isWebClientIdValid("YOUR_CLIENT_ID.apps.googleusercontent.com"))
+        assertFalse(GoogleAuthErrorMapper.isWebClientIdValid("not-a-google-client-id"))
+
+        val cancelled = GoogleAuthErrorMapper.mapException(GetCredentialCancellationException("User cancelled"), isSilentAttempt = true)
+        assertEquals(AuthFailureKind.CANCELLED, cancelled.kind)
+        assertTrue(cancelled.userMessage.contains("Continue with Google"))
+
+        val noCred = GoogleAuthErrorMapper.mapException(NoCredentialException("None"), isSilentAttempt = true)
+        assertEquals(AuthFailureKind.NO_ACCOUNT, noCred.kind)
+
+        val config = GoogleAuthErrorMapper.mapException(GetCredentialProviderConfigurationException("Missing provider"), isSilentAttempt = true)
+        assertEquals(AuthFailureKind.CONFIGURATION, config.kind)
+
+        val unsupported = GoogleAuthErrorMapper.mapException(GetCredentialUnsupportedException("Unsupported"), isSilentAttempt = true)
+        assertEquals(AuthFailureKind.UNSUPPORTED, unsupported.kind)
+
+        val interrupted = GoogleAuthErrorMapper.mapException(GetCredentialInterruptedException("Interrupted"), isSilentAttempt = true)
+        assertEquals(AuthFailureKind.INTERRUPTED, interrupted.kind)
+
+        val badToken = GoogleAuthErrorMapper.mapException(GoogleIdTokenParsingException(IllegalArgumentException("bad")), isSilentAttempt = true)
+        assertEquals(AuthFailureKind.INVALID_TOKEN, badToken.kind)
+
+        assertTrue(GoogleAuthErrorMapper.mapErrorCodeToMessage("ERROR_USER_DISABLED").contains("disabled"))
+        assertTrue(GoogleAuthErrorMapper.mapErrorCodeToMessage("ERROR_INVALID_CREDENTIAL").contains("invalid or expired"))
+    }
+
+    @Test
+    fun firestoreUserProfile_preservesIdentityEmailAndPhotoUrl() {
+        val remote = FirestoreUserProfile(
+            userId = "uid_abc",
+            studentId = "stu_9911",
+            name = "Bilal Ahmed",
+            email = "bilal@example.com",
+            photoUrl = "https://example.com/p.jpg",
+            classLevel = 11,
+            educationLevel = "Intermediate (HSSC)",
+            stream = "INTER_ICS_PHY",
+            board = "FBISE",
+            academicSession = "2026-2027",
+            onboardingCompleted = true
+        )
+        val room = remote.toRoomEntity("uid_abc")
+        assertEquals("uid_abc", room.firebaseUid)
+        assertEquals("stu_9911", room.studentId)
+        assertEquals("bilal@example.com", room.email)
+        assertEquals("https://example.com/p.jpg", room.photoUrl)
+
+        val writeMap = room.toFirestoreMap("uid_abc", includeCreatedAt = true)
+        assertEquals("bilal@example.com", writeMap["email"])
+        assertEquals("https://example.com/p.jpg", writeMap["photoUrl"])
+        assertEquals("stu_9911", writeMap["studentId"])
     }
 }

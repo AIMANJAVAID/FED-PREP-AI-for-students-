@@ -6,28 +6,24 @@ const {
   assertFails,
   assertSucceeds,
 } = require("@firebase/rules-unit-testing");
-const {
-  doc,
-  getDoc,
-  getDocs,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  collection,
-  serverTimestamp,
-  Timestamp,
-} = require("firebase/firestore");
 
-const PROJECT_ID = "gen-lang-client-0768198272";
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
 const DATABASE_ID = "ai-studio-android-fedprepa-a8b8857d-5e6f-4549-bfc4-7cd24e6d53e1";
 
 let testEnv;
 
+function recentDate() {
+  return new Date(Date.now() - 2000);
+}
+
 function validProfile(uid) {
+  const ts = recentDate();
   return {
     userId: uid,
     studentId: "stu_test_01",
     name: "Ayesha Khan",
+    email: "ayesha@example.com",
+    photoUrl: "https://example.com/avatar.png",
     classLevel: 9,
     educationLevel: "Matric (SSC)",
     stream: "MATRIC_BIO",
@@ -37,12 +33,13 @@ function validProfile(uid) {
     selectedSubjectIds: ["phy_9", "chem_9", "bio_9"],
     preferredLanguage: "English",
     onboardingCompleted: true,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: ts,
+    updatedAt: ts,
   };
 }
 
 function validResearch(uid, sessionId = "res_1") {
+  const ts = recentDate();
   return {
     userId: uid,
     researchSessionId: sessionId,
@@ -69,12 +66,13 @@ function validResearch(uid, sessionId = "res_1") {
     fromUpload: false,
     clientCreatedAt: 1733100000000,
     clientUpdatedAt: 1733100000000,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: ts,
+    updatedAt: ts,
   };
 }
 
 function validQuiz(uid, quizId = "quiz_1") {
+  const ts = recentDate();
   return {
     userId: uid,
     quizId,
@@ -100,12 +98,13 @@ function validQuiz(uid, quizId = "quiz_1") {
     attemptCount: 0,
     clientCreatedAt: 1733100000000,
     clientUpdatedAt: 1733100000000,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: ts,
+    updatedAt: ts,
   };
 }
 
 function validAttempt(uid, attemptId = "att_1") {
+  const ts = recentDate();
   return {
     userId: uid,
     attemptId,
@@ -138,8 +137,8 @@ function validAttempt(uid, attemptId = "att_1") {
     aiFeedbackJson: null,
     aiFeedbackStatus: "NONE",
     aiFeedbackError: null,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: ts,
+    updatedAt: ts,
   };
 }
 
@@ -166,70 +165,78 @@ describe("FedPrep AI Firestore Security Rules", () => {
 
   it("denies unauthenticated reads and writes", async () => {
     const unauthDb = testEnv.unauthenticatedContext().firestore(DATABASE_ID);
-    await assertFails(getDoc(doc(unauthDb, "users", "userA")));
-    await assertFails(setDoc(doc(unauthDb, "users", "userA"), validProfile("userA")));
-    await assertFails(getDocs(collection(unauthDb, "users")));
+    await assertFails(unauthDb.collection("users").doc("userA").get());
+    await assertFails(unauthDb.collection("users").doc("userA").set(validProfile("userA")));
+    await assertFails(unauthDb.collection("users").get());
   });
 
   it("denies cross-user reads, writes, and user listing", async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const adminDb = ctx.firestore(DATABASE_ID);
-      await setDoc(doc(adminDb, "users", "userA"), validProfile("userA"));
-      await setDoc(doc(adminDb, "users", "userA", "research_sessions", "res_1"), validResearch("userA"));
+      await adminDb.collection("users").doc("userA").set(validProfile("userA"));
+      await adminDb.collection("users").doc("userA").collection("research_sessions").doc("res_1").set(validResearch("userA"));
     });
 
     const userBDb = testEnv.authenticatedContext("userB").firestore(DATABASE_ID);
-    await assertFails(getDoc(doc(userBDb, "users", "userA")));
-    await assertFails(getDocs(collection(userBDb, "users")));
-    await assertFails(getDocs(collection(userBDb, "users", "userA", "research_sessions")));
-    await assertFails(setDoc(doc(userBDb, "users", "userA"), validProfile("userA")));
-    await assertFails(deleteDoc(doc(userBDb, "users", "userA", "research_sessions", "res_1")));
+    await assertFails(userBDb.collection("users").doc("userA").get());
+    await assertFails(userBDb.collection("users").get());
+    await assertFails(userBDb.collection("users").doc("userA").collection("research_sessions").get());
+    await assertFails(userBDb.collection("users").doc("userA").set(validProfile("userA")));
+    await assertFails(userBDb.collection("users").doc("userA").collection("research_sessions").doc("res_1").delete());
   });
 
-  it("allows owner to create and update profile with validation & immutable createdAt", async () => {
+  it("allows owner to create and update profile with email/photoUrl & immutable createdAt", async () => {
     const userADb = testEnv.authenticatedContext("userA").firestore(DATABASE_ID);
-    const ref = doc(userADb, "users", "userA");
+    const ref = userADb.collection("users").doc("userA");
 
-    await assertSucceeds(setDoc(ref, validProfile("userA")));
-    const snap = await assertSucceeds(getDoc(ref));
+    await assertSucceeds(ref.set(validProfile("userA")));
+    const snap = await assertSucceeds(ref.get());
     assert.equal(snap.data().classLevel, 9);
+    assert.equal(snap.data().email, "ayesha@example.com");
 
     await assertSucceeds(
-      updateDoc(ref, {
+      ref.update({
         classLevel: 10,
         academicSession: "2027-2028",
-        updatedAt: serverTimestamp(),
+        email: "ayesha.updated@example.com",
+        updatedAt: recentDate(),
       })
     );
 
     await assertFails(
-      updateDoc(ref, {
-        createdAt: Timestamp.fromMillis(1000),
-        updatedAt: serverTimestamp(),
+      ref.update({
+        createdAt: new Date(1000),
+        updatedAt: recentDate(),
       })
     );
     await assertFails(
-      updateDoc(ref, {
+      ref.update({
         classLevel: 13,
-        updatedAt: serverTimestamp(),
+        updatedAt: recentDate(),
       })
     );
     await assertFails(
-      updateDoc(ref, {
+      ref.update({
         board: "OTHER",
-        updatedAt: serverTimestamp(),
+        updatedAt: recentDate(),
+      })
+    );
+    await assertFails(
+      ref.update({
+        updatedAt: new Date(Date.now() + 60000),
       })
     );
   });
 
-  it("allows owner research, quiz, questions, attempt, and preserves historical class/session immutability", async () => {
+  it("allows owner research, quiz, questions, attempt, responses, and preserves historical class/session immutability", async () => {
     const userADb = testEnv.authenticatedContext("userA").firestore(DATABASE_ID);
+    const ts = recentDate();
 
-    await assertSucceeds(setDoc(doc(userADb, "users", "userA"), validProfile("userA")));
-    await assertSucceeds(setDoc(doc(userADb, "users", "userA", "research_sessions", "res_1"), validResearch("userA")));
-    await assertSucceeds(setDoc(doc(userADb, "users", "userA", "quizzes", "quiz_1"), validQuiz("userA")));
+    await assertSucceeds(userADb.collection("users").doc("userA").set(validProfile("userA")));
+    await assertSucceeds(userADb.collection("users").doc("userA").collection("research_sessions").doc("res_1").set(validResearch("userA")));
+    await assertSucceeds(userADb.collection("users").doc("userA").collection("quizzes").doc("quiz_1").set(validQuiz("userA")));
     await assertSucceeds(
-      setDoc(doc(userADb, "users", "userA", "quizzes", "quiz_1", "questions", "q_1"), {
+      userADb.collection("users").doc("userA").collection("quizzes").doc("quiz_1").collection("questions").doc("q_1").set({
         userId: "userA",
         questionId: "q_1",
         quizId: "quiz_1",
@@ -251,35 +258,50 @@ describe("FedPrep AI Firestore Security Rules", () => {
         sourceClassification: "Official-source-based",
         sourceReference: "https://www.fbise.edu.pk/syllabus.php",
         conceptTag: "First Equation",
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+        createdAt: ts,
+        updatedAt: ts,
       })
     );
 
-    const attemptRef = doc(userADb, "users", "userA", "attempts", "att_1");
-    await assertSucceeds(setDoc(attemptRef, validAttempt("userA")));
+    const attemptRef = userADb.collection("users").doc("userA").collection("attempts").doc("att_1");
+    await assertSucceeds(attemptRef.set(validAttempt("userA")));
 
     await assertSucceeds(
-      updateDoc(attemptRef, {
+      attemptRef.update({
         status: "COMPLETED",
         correctCount: 8,
         incorrectCount: 2,
         skippedCount: 0,
         accuracyPercent: 80.0,
         submittedAtMillis: 1733100500000,
-        updatedAt: serverTimestamp(),
+        updatedAt: recentDate(),
+      })
+    );
+
+    await assertSucceeds(
+      attemptRef.collection("responses").doc("att_1_q_1").set({
+        userId: "userA",
+        responseId: "att_1_q_1",
+        attemptId: "att_1",
+        questionId: "q_1",
+        selectedOptionIndex: 0,
+        markedForReview: false,
+        timeSpentSeconds: 12,
+        correctSnapshot: true,
+        createdAt: ts,
+        updatedAt: ts,
       })
     );
 
     await assertFails(
-      updateDoc(attemptRef, {
+      attemptRef.update({
         classLevel: 10,
-        updatedAt: serverTimestamp(),
+        updatedAt: recentDate(),
       })
     );
 
     await assertFails(
-      setDoc(doc(userADb, "users", "userA", "quizzes", "quiz_bad"), {
+      userADb.collection("users").doc("userA").collection("quizzes").doc("quiz_bad").set({
         ...validQuiz("userA", "quiz_bad"),
         questionCount: 51,
       })

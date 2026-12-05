@@ -42,6 +42,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -150,23 +151,57 @@ fun FedPrepRoot(
     }
 
     if (mainState.shouldShowOnboarding) {
-        OnboardingScreen(
-            initialName = initialName,
-            submissionState = mainState.onboardingState,
-            onClearError = mainViewModel::clearOnboardingError,
-            onComplete = { name, classLevel, stream, academicSession, preferredLanguage, board, curriculumTrack, selectedSubjectIds ->
-                mainViewModel.completeOnboarding(
-                    name = name,
-                    classLevel = classLevel,
-                    stream = stream,
-                    academicSession = academicSession,
-                    preferredLanguage = preferredLanguage,
-                    board = board,
-                    curriculumTrack = curriculumTrack,
-                    selectedSubjectIds = selectedSubjectIds
+        Column(modifier = Modifier.fillMaxSize()) {
+            val warning = mainState.cloudRestoreWarning
+            if (!warning.isNullOrBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = warning,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row {
+                            TextButton(onClick = mainViewModel::retryCloudRestore) {
+                                Text("Retry Sync")
+                            }
+                            TextButton(onClick = mainViewModel::dismissCloudRestoreWarning) {
+                                Text("Dismiss")
+                            }
+                        }
+                    }
+                }
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                OnboardingScreen(
+                    initialName = initialName,
+                    submissionState = mainState.onboardingState,
+                    onClearError = mainViewModel::clearOnboardingError,
+                    onComplete = { name, classLevel, stream, academicSession, preferredLanguage, board, curriculumTrack, selectedSubjectIds ->
+                        mainViewModel.completeOnboarding(
+                            name = name,
+                            classLevel = classLevel,
+                            stream = stream,
+                            academicSession = academicSession,
+                            preferredLanguage = preferredLanguage,
+                            board = board,
+                            curriculumTrack = curriculumTrack,
+                            selectedSubjectIds = selectedSubjectIds
+                        )
+                    }
                 )
             }
-        )
+        }
         return
     }
 

@@ -3,6 +3,7 @@ package com.example.ui.screens.auth
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -23,9 +24,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
@@ -50,9 +51,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.credentials.Credential
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -68,13 +69,17 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
+private const val AUTH_TAG = "Auth"
+
 fun authStateFlow(auth: FirebaseAuth): Flow<FirebaseUser?> = callbackFlow {
+    trySend(auth.currentUser)
     val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
         trySend(firebaseAuth.currentUser)
     }
@@ -90,32 +95,47 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 @Composable
 fun AuthScreen(
-    auth: FirebaseAuth
+    auth: FirebaseAuth,
+    onAuthSuccess: (FirebaseUser) -> Unit = {}
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
-    val webClientId = stringResource(R.string.default_web_client_id)
+    val webClientId = remember(context) {
+        runCatching { context.getString(R.string.default_web_client_id).trim() }.getOrDefault("")
+    }
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val scope = rememberCoroutineScope()
 
     var isSigningIn by remember { mutableStateOf(false) }
+    var statusText by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var attemptedSilent by remember { mutableStateOf(false) }
 
-    suspend fun handleGoogleToken(credential: androidx.credentials.Credential) {
-        if (credential is CustomCredential &&
-            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+    suspend fun exchangeGoogleCredentialWithFirebase(credential: Credential): FirebaseUser {
+        if (credential !is CustomCredential ||
+            credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
         ) {
-            val googleCred = GoogleIdTokenCredential.createFrom(credential.data)
-            val firebaseCred = GoogleAuthProvider.getCredential(googleCred.idToken, null)
-            auth.signInWithCredential(firebaseCred).await()
-        } else {
             throw IllegalStateException("Unexpected credential type returned by Google Sign-In.")
         }
+        val googleCred = GoogleIdTokenCredential.createFrom(credential.data)
+        val idToken = googleCred.idToken
+        if (idToken.isBlank()) {
+            throw IllegalStateException("Google Sign-In returned an empty ID token.")
+        }
+        val firebaseCred = GoogleAuthProvider.getCredential(idToken, null)
+        val authResult = auth.signInWithCredential(firebaseCred).await()
+        val signedInUser = authResult.user ?: auth.currentUser
+        if (signedInUser == null || signedInUser.uid.isBlank()) {
+            throw IllegalStateException("Firebase Authentication completed without an active user session.")
+        }
+        Log.i(AUTH_TAG, "Firebase Google Sign-In authenticated uid=${signedInUser.uid}")
+        return signedInUser
     }
 
     LaunchedEffect(Unit) {
-        if (!attemptedSilent && auth.currentUser == null && activity != null) {
+        if (!attemptedSilent && auth.currentUser == null && activity != null &&
+            GoogleAuthErrorMapper.isWebClientIdValid(webClientId)
+        ) {
             attemptedSilent = true
             try {
                 val googleIdOption = GetGoogleIdOption.Builder()
@@ -127,13 +147,16 @@ fun AuthScreen(
                     .addCredentialOption(googleIdOption)
                     .build()
                 val result = credentialManager.getCredential(activity, request)
-                handleGoogleToken(result.credential)
+                val user = exchangeGoogleCredentialWithFirebase(result.credential)
+                onAuthSuccess(user)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: NoCredentialException) {
                 // No previously authorized credential; wait for explicit button press.
             } catch (_: GetCredentialCancellationException) {
                 // User dismissed silent prompt cleanly.
-            } catch (_: Exception) {
-                // Fall back to explicit Sign-In button silently.
+            } catch (e: Exception) {
+                Log.d(AUTH_TAG, "Silent Google auto sign-in skipped: ${e.javaClass.simpleName}")
             }
         }
     }
@@ -141,27 +164,39 @@ fun AuthScreen(
     fun launchInteractiveGoogleSignIn() {
         if (isSigningIn) return
         val hostActivity = activity ?: run {
-            errorMessage = "Unable to open Google Sign-In in this window."
+            errorMessage = "Unable to open Google Sign-In in this window. Please restart the app."
             return
         }
+        if (!GoogleAuthErrorMapper.isWebClientIdValid(webClientId)) {
+            Log.e(AUTH_TAG, "Invalid or missing R.string.default_web_client_id configuration.")
+            errorMessage = "Google Sign-In configuration error: default_web_client_id is missing or invalid in google-services.json."
+            return
+        }
+
         errorMessage = null
+        statusText = "Waiting for Google account selection..."
         isSigningIn = true
+
         scope.launch {
             try {
-                val signInOption = GetSignInWithGoogleOption.Builder(webClientId).build()
+                val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = webClientId).build()
                 val request = GetCredentialRequest.Builder()
                     .addCredentialOption(signInOption)
                     .build()
                 val result = credentialManager.getCredential(hostActivity, request)
-                handleGoogleToken(result.credential)
-            } catch (_: GetCredentialCancellationException) {
-                // Cancelled cleanly by user
-            } catch (e: NoCredentialException) {
-                errorMessage = "No Google account found on this device. Add a Google account in device settings and try again."
+                statusText = "Verifying Google account with Firebase..."
+                val user = exchangeGoogleCredentialWithFirebase(result.credential)
+                statusText = null
+                onAuthSuccess(user)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                errorMessage = e.localizedMessage ?: "Google Sign-In failed. Please try again."
+                val mapped = GoogleAuthErrorMapper.mapException(e, isSilentAttempt = false)
+                statusText = null
+                errorMessage = mapped.userMessage
             } finally {
                 isSigningIn = false
+                statusText = null
             }
         }
     }
@@ -262,6 +297,7 @@ fun AuthScreen(
 
                 if (errorMessage != null) {
                     Card(
+                        modifier = Modifier.testTag("auth_error_banner"),
                         shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(containerColor = CoralError.copy(alpha = 0.14f)),
                         border = BorderStroke(1.dp, CoralError.copy(alpha = 0.5f))
@@ -293,9 +329,13 @@ fun AuthScreen(
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("Signing in...", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = statusText ?: "Signing in...",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
                     } else {
-                        Icon(Icons.Filled.Login, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null)
                         Spacer(modifier = Modifier.width(10.dp))
                         Text("Continue with Google", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     }

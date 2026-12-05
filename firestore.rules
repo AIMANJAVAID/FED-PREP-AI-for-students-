@@ -50,6 +50,8 @@ service cloud.firestore {
       isValidId(data.userId) &&
       isBoundedString(data.studentId, 1, 80) &&
       isBoundedString(data.name, 2, 120) &&
+      isOptionalBoundedString(data, 'email', 254) &&
+      isOptionalBoundedString(data, 'photoUrl', 1000) &&
       data.classLevel is int && data.classLevel >= 9 && data.classLevel <= 12 &&
       isBoundedString(data.educationLevel, 1, 60) &&
       isBoundedString(data.stream, 1, 60) &&
@@ -251,7 +253,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         isRecentTimestamp(incoming().updatedAt) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'studentId', 'name', 'classLevel', 'educationLevel',
+          'studentId', 'name', 'email', 'photoUrl', 'classLevel', 'educationLevel',
           'stream', 'board', 'academicSession', 'curriculumTrack',
           'selectedSubjectIds', 'preferredLanguage', 'onboardingCompleted',
           'updatedAt'

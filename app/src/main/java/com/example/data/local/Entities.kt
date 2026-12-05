@@ -17,6 +17,8 @@ data class StudentProfileEntity(
     val createdAt: Long,
     val updatedAt: Long,
     val firebaseUid: String = "",
+    val email: String = "",
+    val photoUrl: String = "",
     val curriculumTrack: String = "REGULAR_NEW_SCHEME",
     val selectedSubjectIdsCsv: String = "",
     val onboardingCompleted: Boolean = true

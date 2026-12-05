@@ -150,22 +150,50 @@ fun ProfileScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
+                val resolvedEmail = profile?.email?.takeIf { it.isNotBlank() } ?: userEmail
+                val initials = (profile?.name?.trim()?.takeIf { it.isNotBlank() } ?: resolvedEmail ?: "S")
+                    .split(" ")
+                    .filter { it.isNotBlank() }
+                    .take(2)
+                    .joinToString("") { it.first().uppercaseChar().toString() }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Profile Settings",
-                            style = MaterialTheme.typography.headlineSmall
-                        )
-                        Text(
-                            text = "Student ID: ${profile?.studentId ?: "Pending"}" +
-                                (if (!userEmail.isNullOrBlank()) " • $userEmail" else ""),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        androidx.compose.material3.Surface(
+                            modifier = Modifier.size(48.dp),
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            color = SkyBlue.copy(alpha = 0.2f),
+                            border = BorderStroke(1.dp, SkyBlue.copy(alpha = 0.6f))
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = initials,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SkyBlue
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Profile Settings",
+                                style = MaterialTheme.typography.headlineSmall
+                            )
+                            Text(
+                                text = "Student ID: ${profile?.studentId ?: "Pending"}" +
+                                    (if (!resolvedEmail.isNullOrBlank()) " • $resolvedEmail" else ""),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     StatusPill(
                         text = profile?.board ?: "FBISE",
@@ -603,9 +631,10 @@ fun ProfileScreen(
                             Icon(Icons.Filled.CloudDone, contentDescription = null, tint = EmeraldSuccess)
                             Text("Google Account & Recovery", style = MaterialTheme.typography.titleMedium)
                         }
+                        val accountEmail = profile?.email?.takeIf { it.isNotBlank() } ?: userEmail
                         Text(
-                            text = if (!userEmail.isNullOrBlank()) {
-                                "Signed in as $userEmail. Your academic profile, research notes, quizzes, and results stay backed up to your account."
+                            text = if (!accountEmail.isNullOrBlank()) {
+                                "Signed in as $accountEmail. Your academic profile, research notes, quizzes, and results stay backed up to your account."
                             } else {
                                 "Cloud account active."
                             },

@@ -49,19 +49,34 @@ class MainViewModel(
 
     init {
         if (uid.isNotBlank()) {
-            viewModelScope.launch {
-                val localProfile = repository.getStudentProfileOnce()
-                val needsBlockingRestore = localProfile == null ||
-                    (localProfile.firebaseUid.isNotBlank() && localProfile.firebaseUid != uid)
-                if (needsBlockingRestore) {
-                    restoringFromCloud.value = true
-                }
-                val result = repository.restoreFromCloudAfterLogin(uid)
-                result.onFailure { err ->
-                    cloudRestoreWarning.value = err.localizedMessage
-                }
-                restoringFromCloud.value = false
+            runCloudRestore()
+        }
+    }
+
+    fun retryCloudRestore() {
+        if (uid.isBlank() || restoringFromCloud.value) return
+        runCloudRestore(forceBlocking = true)
+    }
+
+    fun dismissCloudRestoreWarning() {
+        cloudRestoreWarning.value = null
+    }
+
+    private fun runCloudRestore(forceBlocking: Boolean = false) {
+        viewModelScope.launch {
+            cloudRestoreWarning.value = null
+            val localProfile = repository.getStudentProfileOnce()
+            val needsBlockingRestore = forceBlocking || localProfile == null ||
+                (localProfile.firebaseUid.isNotBlank() && localProfile.firebaseUid != uid)
+            if (needsBlockingRestore) {
+                restoringFromCloud.value = true
             }
+            val result = repository.restoreFromCloudAfterLogin(uid)
+            result.onFailure { err ->
+                cloudRestoreWarning.value = err.localizedMessage
+                    ?: "Could not sync your cloud profile right now. Check your connection and retry."
+            }
+            restoringFromCloud.value = false
         }
     }
 
